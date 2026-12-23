@@ -957,7 +957,7 @@ function startMusic() {
     if (audio.paused || audio.ended) startMusic();
     else audio.pause();
   };
-  try { audio.volume = .26; } catch (e) {}
+  try { audio.volume = .22; } catch (e) {}
   sourceChanged();
   state();
   document.body.classList.add('playerReady');
