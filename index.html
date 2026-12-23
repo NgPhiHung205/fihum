@@ -17,8 +17,8 @@ const CONFIG = {
   handle: "@fihum",
   alias: "Hùng",
   job: "Automation Engineer",
-  location: "Dong Nai Viet Nam",
-  passion: "Robotics, Gaming, Music",
+  location: "Dong Nai, Vietnam",
+  passion: "Robotics, Gaming & Music",
   mode: "Quiet but online",
   instagram: "ngfi.hum",
   discord: "fihum",
@@ -957,7 +957,7 @@ function startMusic() {
     if (audio.paused || audio.ended) startMusic();
     else audio.pause();
   };
-  try { audio.volume = .32; } catch (e) {}
+  try { audio.volume = .26; } catch (e) {}
   sourceChanged();
   state();
   document.body.classList.add('playerReady');
