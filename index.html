@@ -331,6 +331,107 @@ body:not(.entered) .sky:after{opacity:.68}
  #moonArt{height:86px;bottom:auto;width:210px;margin-top:10px}
  .hint{margin-top:7px}
 }
+
+.meteors.trails{
+ position:fixed;
+ inset:0;
+ z-index:-1;
+ overflow:hidden;
+ pointer-events:none;
+}
+
+.meteors.trails i{
+ width:clamp(54px,7vw,112px);
+ height:1px;
+ animation:none;
+ left:calc(var(--origin) + var(--shift,0%));
+ top:var(--altitude);
+}
+
+.meteors.trails i::after{
+ width:2.6px;
+ height:2.6px;
+ top:-.8px;
+ box-shadow:0 0 5px 1px #bfefff,
+ 0 0 10px 2px #8fbaff77;
+}
+
+.meteors.trails i:nth-child(1){
+ --origin:22%;
+ --altitude:5%;
+ --slope:-35deg;
+ --wait:1.1s;
+}
+
+.meteors.trails i:nth-child(2){
+ --origin:98%;
+ --altitude:9%;
+ --slope:-27deg;
+ --wait:7.2s;
+}
+
+.meteors.trails i:nth-child(3){
+ --origin:16%;
+ --altitude:25%;
+ --slope:-39deg;
+ --wait:14.8s;
+}
+
+body.entered .meteors.trails i{
+ animation:skyTrail 22s linear
+ calc(var(--wait) + var(--offset,0s))
+ infinite both;
+}
+
+@keyframes skyTrail{
+ 0%{
+  opacity:0;
+  transform:rotate(var(--slope))
+  translateX(0) scaleX(.12);
+ }
+ 1.15%{
+  opacity:.84;
+ }
+ 3.2%{
+  opacity:.72;
+  transform:rotate(var(--slope))
+  translateX(-13vw) scaleX(1);
+ }
+ 5.5%,100%{
+  opacity:0;
+  transform:rotate(var(--slope))
+  translateX(-22vw) scaleX(.35);
+ }
+}
+
+@media(max-width:800px){
+ .meteors.trails{
+  z-index:2;
+  height:min(23vw,12vh,104px);
+  opacity:.74;
+  -webkit-mask-image:linear-gradient(
+   #000 10%,transparent 100%
+  );
+  mask-image:linear-gradient(
+   #000 10%,transparent 100%
+  );
+ }
+
+ .meteors.trails i:nth-child(1){
+  --origin:26%;
+  --altitude:0%;
+ }
+
+ .meteors.trails i:nth-child(2){
+  --origin:99%;
+  --altitude:4%;
+ }
+
+ .meteors.trails i:nth-child(3){
+  --origin:21%;
+  --altitude:9%;
+ }
+}
 @media(prefers-reduced-motion:reduce){.meteors{display:none}}
 
 @media(max-width:339px){.brand{gap:4px;font-size:1.05rem}.clock{font-size:.75rem}}
@@ -728,6 +829,12 @@ body:has(#entry[open]) .sky:after{opacity:0}
 <div class="meteors"><i></i><i></i><i></i><i></i><i></i><i></i></div>
 </div>
 
+<div class="meteors trails" aria-hidden="true">
+  <i></i>
+  <i></i>
+  <i></i>
+</div>
+
 <main id="pageScroll">
  <div id="stage">
   <details id="entry">
@@ -750,7 +857,7 @@ body:has(#entry[open]) .sky:after{opacity:0}
       </div>
       <section class="status panel">
         <div>
-          <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><h3 style="margin:0">Trạng thái</h3><span id="status-badge" style="display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:99px;font-size:10.5px;font-weight:600;letter-spacing:.3px;background:rgba(148,163,184,.12);border:1px solid rgba(148,163,184,.25);color:#94a3b8;line-height:1.2"><i style="width:6px;height:6px;border-radius:50%;background:currentColor;display:inline-block"></i><span>Offline</span></span></div>
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><h3 style="margin:0">Trạng thái</h3><span id="status-badge" style="display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:99px;font-size:10.5px;font-weight:600;letter-spacing:.3px;background:rgba(148,163,184,.12);border:1px solid rgba(148,163,184,.25);color:#94a3b8;line-height:1.2"><i style="width:6px;height:6px;border-radius:50%;background:currentColor;display:inline-block"></i><span id="status-label">—</span></span></div>
           <p class="bio" data-text="bio">Steady state. Deep thoughts.</p>
           <div class="stamp">
  <div class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 24" aria-hidden="true"><g transform="rotate(-29 13 12)" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="13" cy="12" r="7.45" fill="currentColor" fill-opacity=".12"/><path d="M5.9 9.5C3.2 10.1 1.2 11 1.2 12c0 1.9 5.3 3.35 11.8 3.35S24.8 13.9 24.8 12c0-1-2-1.9-4.7-2.5"/><path d="M9.1 9.2a4.8 4.8 0 0 1 3.2-2" stroke="#daf8ff" stroke-width="1.3"/></g></svg>fihum</div>
@@ -1055,7 +1162,7 @@ function startMusic() {
  <div id="history" hidden tabindex="0" role="log" aria-label="Tin nhắn" aria-live="polite"></div>
  <form id="sendForm" hidden>
   <textarea id="draft" rows="4" aria-label="Tin nhắn" required maxlength="1500" autocomplete="off" placeholder="Viết lời nhắn đầu tiên…"></textarea>
-  <p id="hint">Mình chỉ thấy tin nhắn và giờ gửi. Bạn cần mình giúp gì hả?!.</p>
+  <p id="hint">Bạn cần mình giúp gì hả?!</p>
   <div class="line">
    <button id="fresh" type="button" hidden>Cuộc trò chuyện mới</button>
    <span id="counter">0 / 1.500</span>
@@ -1161,8 +1268,8 @@ if(CONFIG.musicUrl) music.src=CONFIG.musicUrl;
 
 </script>
 <script>
-document.querySelectorAll("[data-text]").forEach(el=>el.textContent=CONFIG[el.dataset.text]);
-document.title=CONFIG.name+" · "+CONFIG.handle;
+document.querySelectorAll("#profile [data-text]").forEach(el=>el.textContent=CONFIG[el.dataset.text]);
+if (!document.title) document.title=CONFIG.name+" · "+CONFIG.handle;
 const instagram=CONFIG.instagram.replace(/^@/,"");
 $("ig").href="https://www.instagram.com/"+encodeURIComponent(instagram)+"/";
 
@@ -1202,45 +1309,121 @@ $("phone").hidden=!phone;
 $("email").hidden=!CONFIG.email;
 $("zalo").href=CONFIG.zaloUrl||"https://zalo.me/"+phone;
 $("zalo").hidden=!(CONFIG.zaloUrl||phone);
-const dot=$("dot"),states=new Map([["online","Đang online"],["offline","Ngoại tuyến"],["idle","Đang nghỉ"],["dnd","Không làm phiền"],["unknown","Chưa có dữ liệu"],["loading","Đang kết nối"]]);
-function setPresence(state){
- if(!states.has(state))state="unknown";
- dot.dataset.state=state;
- dot.title="Discord · "+states.get(state);
- dot.setAttribute("aria-label",dot.title);
-}
-let poll,controller;
-async function syncPresence(){
- clearTimeout(poll);
- if(controller)controller.abort();
- if(!$("entry").open||document.hidden||!/^\d{17,20}$/.test(CONFIG.discordId))return;
- const request=new AbortController();
- controller=request;
- const timeout=setTimeout(()=>request.abort(),8000);
- let status="unknown";
- try{
-   const res=await fetch("https://api.lanyard.rest/v1/users/"+CONFIG.discordId,{signal:request.signal,cache:"no-store",referrerPolicy:"no-referrer"});
-   if(res.ok){
-    const payload=await res.json();
-    if(payload.success)status=payload.data?.discord_status;
-   }
- }catch{}finally{
-   clearTimeout(timeout);
-   if(controller===request&&!document.hidden){
-     setPresence(status);
-const b=document.getElementById("status-badge");
-if(b){const m={online:["#4ade80","Online"],idle:["#fbbf24","Idle"],dnd:["#f87171","DND"],offline:["#94a3b8","Offline"]}[status]||["#94a3b8","Offline"];b.style.color=m[0];b.style.borderColor=m[0]+"40";b.style.background=m[0]+"18";b.lastChild.textContent=m[1];}=
-     poll=setTimeout(syncPresence,30000);
+const dot=$("dot");
+(() => {
+ const badge=$("status-badge"),
+       label=$("status-label"),
+       entry=$("entry");
+
+ const states = new Map([
+   ["online",  ["Online",   "Đang online",     "#4ade80"]],
+   ["idle",    ["Idle",     "Đang nghỉ",       "#fbbf24"]],
+   ["dnd",     ["DND",      "Không làm phiền", "#f87171"]],
+   ["offline", ["Offline",  "Ngoại tuyến",     "#94a3b8"]],
+   ["loading", ["…",        "Đang kết nối",    "#94a3b8"]],
+   ["unknown", ["Chưa rõ",  "Chưa có dữ liệu", "#94a3b8"]]
+ ]);
+
+ function show(state) {
+   if (!states.has(state)) state="unknown";
+
+   const [text,description,color]=states.get(state);
+
+   dot.dataset.state=state;
+   dot.title=badge.title="Discord · "+description;
+   dot.setAttribute("aria-label",dot.title);
+
+   label.textContent=text;
+   badge.style.color=color;
+   badge.style.borderColor=color+"40";
+   badge.style.backgroundColor=color+"18";
+ }
+
+ let poll, current;
+
+ function stop() {
+   clearTimeout(poll);
+
+   if (current) {
+     const previous=current;
+     current=null;
+     previous.abort();
    }
  }
-}
-setPresence("unknown");
-document.addEventListener("profile-open",syncPresence);
-if($("entry").open)syncPresence();
-document.addEventListener("visibilitychange",()=>{setPresence("unknown");syncPresence()});
-window.addEventListener("pagehide",()=>{clearTimeout(poll);controller?.abort()});
-window.addEventListener("pageshow",e=>{if(e.persisted)syncPresence()});
 
+ async function sync() {
+   stop();
+
+   if (!entry.open || document.hidden) return;
+
+   if (!/^\d{17,20}$/.test(CONFIG.discordId) ||
+       navigator.onLine===false) {
+     show("unknown");
+     return;
+   }
+
+   if (dot.dataset.state==="unknown") show("loading");
+
+   const request=new AbortController();
+   current=request;
+
+   const timeout=setTimeout(()=>request.abort(),8000);
+   let status="unknown";
+
+   try {
+     const response=await fetch(
+       "https://api.lanyard.rest/v1/users/"+CONFIG.discordId,
+       {
+         signal:request.signal,
+         cache:"no-store",
+         referrerPolicy:"no-referrer"
+       }
+     );
+
+     if (response.ok) {
+       const result=await response.json();
+       const value=result.data?.discord_status;
+
+       if (result.success &&
+           ["online","idle","dnd","offline"].includes(value)) {
+         status=value;
+       }
+     }
+   } catch {
+   } finally {
+     clearTimeout(timeout);
+
+     if (current===request) {
+       current=null;
+
+       if (entry.open && !document.hidden) {
+         show(status);
+         poll=setTimeout(sync,30000);
+       }
+     }
+   }
+ }
+
+ show("unknown");
+
+ document.addEventListener("profile-open",sync);
+
+ if (entry.open) sync();
+
+ document.addEventListener("visibilitychange",sync);
+
+ window.addEventListener("offline",()=>{
+   stop();
+   show("unknown");
+ });
+
+ window.addEventListener("online",sync);
+ window.addEventListener("pagehide",stop);
+
+ window.addEventListener("pageshow",e=>{
+   if(e.persisted) sync();
+ });
+})();
 </script>
 <script>
 (() => {
@@ -1640,6 +1823,15 @@ dot.addEventListener("keydown",e=>{
  onMotionChange(reset);
  document.body.classList.add("tiltReady");
 })();
+document.querySelectorAll(".trails i").forEach(star=>{
+ function vary() {
+   star.style.setProperty("--shift", (Math.random()*7-3.5).toFixed(2)+"%");
+ }
+ vary();
+ star.style.setProperty("--offset", (Math.random()*1.7).toFixed(2)+"s");
+ star.addEventListener("animationiteration",vary);
+});
+
 for(let i=0;i<(innerWidth<600?28:60);i++){
  const s=document.createElement("i");s.style.cssText="width:"+(1+Math.random()*2.1)+"px;aspect-ratio:1;left:"+Math.random()*100+"%;top:"+Math.random()*66+"%;animation-duration:"+(2.2+Math.random()*4)+"s;animation-delay:-"+Math.random()*12+"s";
  $("stars").append(s);
