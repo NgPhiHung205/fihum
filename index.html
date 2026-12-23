@@ -1203,23 +1203,179 @@ if(CONFIG.bannerUrl) changeCover(CONFIG.bannerUrl);
 if(CONFIG.musicUrl) music.src=CONFIG.musicUrl;
 </script>
 <script>
-(function(){
- const fine=window.matchMedia&&window.matchMedia("(any-pointer:fine)");
- const root=document.documentElement;
- let t;
- function cycle(){
-  clearTimeout(t);root.classList.remove("catBlink");
-  if(!fine||!fine.matches||reduced.matches||document.hidden)return;
-  function close(){root.classList.add("catBlink");t=setTimeout(open,200)}
-  function open(){root.classList.remove("catBlink");t=setTimeout(close,3000)}
-  t=setTimeout(close,1400);
- }
- onMotionChange(cycle);
- if(fine&&fine.addEventListener)fine.addEventListener("change",cycle);
- document.addEventListener("visibilitychange",cycle);cycle();
+(() => {
+  const fine = window.matchMedia &&
+    window.matchMedia("(any-pointer:fine)");
+
+  const root = document.documentElement;
+
+  let blink, idle, asleep = false;
+
+  function enabled() {
+    return fine &&
+      fine.matches &&
+      !reduced.matches &&
+      !document.hidden;
+  }
+
+  function closeEyes() {
+    root.classList.add("catBlink");
+
+    blink = setTimeout(() => {
+      root.classList.remove("catBlink");
+      blink = setTimeout(closeEyes, 2200);
+    }, 250);
+  }
+
+    let x, y, cloud;
+
+  function sleep() {
+    clearTimeout(blink);
+    asleep = true;
+    root.classList.add("catBlink");
+
+    if (x == null || !Element.prototype.animate)
+      return;
+
+    const side = x + 78 > innerWidth ? -1 : 1;
+    const left = x + (side > 0 ? 36 : -8);
+
+    const top = y < 56
+      ? y + 54
+      : Math.min(y + 2, innerHeight - 12);
+
+    cloud = document.createElement("div");
+
+    cloud.setAttribute("aria-hidden", "true");
+
+    cloud.style.cssText =
+      "position:fixed;inset:0;overflow:hidden;" +
+      "pointer-events:none;z-index:21";
+
+    (document.querySelector("dialog[open]") ||
+      document.body).append(cloud);
+
+    const frame = (dx,dy,tilt,size,opacity,offset) => ({
+      offset,
+      opacity,
+      transform:
+        `translate(${dx*side}px,${dy}px)
+         rotate(${tilt*side}deg)
+         scale(${size})`
+    });
+
+    ["#bef1ff","#dfd1ff","#f2fbff"]
+    .forEach((color,i) => {
+
+      const z = document.createElement("span");
+
+      z.textContent = "Z";
+
+      z.style.cssText = `
+        position:absolute;
+        left:${left}px;
+        top:${top}px;
+        margin:-9px;
+        width:18px;
+        text-align:center;
+        opacity:0;
+        font:900 16px/18px system-ui;
+        color:${color};
+        text-shadow:
+          0 1px 3px #091637,
+          0 0 6px #8ccaff;
+        pointer-events:none;
+        user-select:none;
+      `;
+
+      cloud.append(z);
+
+      z.animate([
+        frame(0,0,-16,.4,0,0),
+        frame(4,-5,-12,.7,1,.10),
+        frame(14,-17,12,.85,1,.30),
+        frame(11,-31,-9,1,.95,.51),
+        frame(23,-46,10,1.1,0,.75),
+        frame(23,-46,10,1.1,0,1)
+      ], {
+        duration:2600,
+        delay:i*560,
+        iterations:Infinity
+      });
+    });
+  }
+
+  function reset() {
+    clearTimeout(blink);
+    clearTimeout(idle);
+
+    if (cloud) {
+      cloud.getAnimations?.({subtree:true})
+        .forEach(a=>a.cancel());
+
+      cloud.remove();
+      cloud = null;
+    }
+
+    asleep = false;
+    root.classList.remove("catBlink");
+
+    if (!enabled()) {
+      x = null;
+      return;
+    }
+
+    blink = setTimeout(closeEyes,1000);
+    idle = setTimeout(sleep,4000);
+  }
+
+  function activity(e) {
+    if (e.pointerType === "touch" ||
+        !enabled()) return;
+
+    x = e.clientX;
+    y = e.clientY;
+
+    if (asleep) return reset();
+
+    clearTimeout(idle);
+    idle = setTimeout(sleep,4000);
+  }
+
+  function leave() {
+    x = null;
+    reset();
+  }
+
+  window.addEventListener("blur",leave);
+  window.addEventListener("resize",leave);
+  document.addEventListener("mouseleave",leave);
+   const actions = window.PointerEvent
+    ? ["pointermove","pointerdown"]
+    : ["mousemove","mousedown"];
+
+  for (const name of actions)
+    document.addEventListener(name,activity,{
+      capture:true,
+      passive:true
+    });
+
+  onMotionChange(reset);
+
+  if (fine && fine.addEventListener)
+    fine.addEventListener("change",reset);
+
+  document.addEventListener(
+    "visibilitychange",reset
+  );
+
+  window.addEventListener("pageshow",e=>{
+    if(e.persisted) reset();
+  });
+
+  reset();
 })();
-</script>
-<script>
+</script><script>
 // Một lần chạm hiện mèo ngay trên ngón tay. Bỏ qua kéo, cuộn và chạm lâu.
 (()=>{
  const catSize=36*.8;
@@ -1864,6 +2020,160 @@ moon  https://www.pinterest.com/ideas/cyberpunk-edgerunners-gifs/918251455048/
 moonStill  https://www.pinterest.com/ideas/anime-cyberpunk-desktop/896717965097/
     https://i.pinimg.com/originals/0a/7e/90/0a7e905297842fd1c11ac73cebd9760c.jpg
 */
+</script>
+<script>
+(() => {
+  if (!Element.prototype.animate) return;
+
+  const layer = document.createElement("div");
+  layer.setAttribute("aria-hidden", "true");
+
+  layer.style.cssText =
+    "position:fixed;inset:0;overflow:hidden;" +
+    "pointer-events:none;z-index:19;contain:strict";
+
+  const colors = [
+    "#d8f7ff",
+    "#91dfff",
+    "#bbd0ff"
+  ];
+
+  function sparkle(x, y) {
+    if (reduced.matches ||
+        document.hidden ||
+        $("mail").open) return;
+
+    if (!layer.isConnected)
+      document.body.append(layer);
+
+    if (layer.childElementCount >= 4)
+      layer.firstElementChild.remove();
+
+    const group = document.createElement("span");
+
+    group.style.cssText =
+      "position:absolute;pointer-events:none;" +
+      "left:"+x+"px;top:"+y+"px";
+
+    const phase = Math.random()*Math.PI;
+
+    for (let i=0; i<7; i++) {
+      const p = document.createElement("i");
+
+      const angle =
+        phase + (i + Math.random()*.26)*2*Math.PI/7;
+
+      const radius = 19 + Math.random()*22;
+      const dx = Math.cos(angle)*radius;
+      const dy = Math.sin(angle)*radius;
+
+      const star = i===0 || i===4;
+      const size = star ? 7 : 2 + Math.random()*2;
+
+      p.style.cssText =
+        "position:absolute;pointer-events:none;" +
+        "left:0;top:0;border-radius:50%;opacity:0;" +
+        "width:"+size+"px;height:"+size+"px;" +
+        "margin:"+(-size/2)+"px;" +
+        "background:"+colors[i%3]+";" +
+        "box-shadow:0 0 5px #73cfff";
+
+      if (star)
+        p.style.clipPath =
+        "polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%)";
+
+      group.append(p);
+
+      p.animate([
+        {
+          opacity:0,
+          transform:"translate(0,0) scale(.25)"
+        },
+        {
+          opacity:.96,
+          transform:"translate("+dx*.35+"px,"+
+          dy*.35+"px) scale(1)",
+          offset:.2
+        },
+        {
+          opacity:0,
+          transform:"translate("+dx+"px,"+
+          (dy+6)+"px) scale(.15)"
+        }
+      ], {
+        duration:440+Math.random()*180,
+        easing:"cubic-bezier(.15,.6,.35,1)"
+      });
+    }
+
+    layer.append(group);
+    setTimeout(()=>group.remove(),650);
+  }
+
+  let press;
+
+  const watch=(name,fn)=>
+    document.addEventListener(name,fn,{
+      capture:true,
+      passive:true
+    });
+
+  const cancel=()=>{press=null};
+
+  const moved=e=>
+    Math.hypot(
+      e.clientX-press.x,
+      e.clientY-press.y
+    )>11;
+
+  watch("pointerdown",e=>{
+    cancel();
+
+    if (reduced.matches ||
+        e.isPrimary===false ||
+        e.button>0 ||
+        e.target.closest(
+          "dialog,input,textarea,select,audio,video,[contenteditable]"
+        )) return;
+
+    press={
+      id:e.pointerId,
+      x:e.clientX,
+      y:e.clientY,
+      time:e.timeStamp
+    };
+  });
+
+  watch("pointermove",e=>{
+    if (press &&
+        e.pointerId===press.id &&
+        moved(e)) cancel();
+  });
+
+  watch("pointerup",e=>{
+    if (!press || e.pointerId!==press.id) return;
+
+    const tap=!moved(e) &&
+      e.timeStamp-press.time<480;
+
+    cancel();
+
+    if (tap) sparkle(e.clientX,e.clientY);
+  });
+
+  for (const name of [
+    "pointercancel",
+    "scroll",
+    "visibilitychange"
+  ]) watch(name,cancel);
+
+  window.addEventListener("blur",cancel);
+
+  onMotionChange(()=>{
+    cancel();
+    layer.replaceChildren();
+  });
+})();
 </script>
 </body>
 </html>
