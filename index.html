@@ -1200,6 +1200,22 @@ if(CONFIG.backgroundUrl) setBackground(CONFIG.backgroundUrl);
 if(CONFIG.avatarUrl) setAvatar(CONFIG.avatarUrl);
 if(CONFIG.bannerUrl) changeCover(CONFIG.bannerUrl);
 if(CONFIG.musicUrl) music.src=CONFIG.musicUrl;
+function playIntroMusic() {
+  if ($("entry").open || !music.paused) return;
+  music.play().catch(() => {});
+}
+
+playIntroMusic();
+
+document.addEventListener("click", playIntroMusic, {
+  capture: true,
+  once: true
+});
+
+document.addEventListener("keydown", playIntroMusic, {
+  capture: true,
+  once: true
+});
 </script>
 <script>
 (() => {
@@ -1585,243 +1601,402 @@ const dot=$("dot");
 </script>
 <script>
 (() => {
- const el = id => document.getElementById(id);
- const modal = el("mail"), action = el("direct"), feed = el("history"), field = el("draft");
- const save = el("copyTicket"), output = el("ticket"), pasted = el("restoreValue");
- // Hộp thư hiện tại vẫn nhận và lưu tin. Chỉ trang hồ sơ tạo đường dẫn cho khách.
- const apiRoot = "https://moonlit-inbox-205.kh-ng-gian-l-7693.chatgpt.site";
- const onPages = location.protocol === "https:" && location.hostname.endsWith(".github.io");
- const profile = onPages ? location.origin + location.pathname : "";
- const valid = value => /^[a-f0-9]{64}$/.test(value);
- const label = profile ? "link" : "mã";
- const originalCopy = "Sao chép " + label;
- const randomId = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, "0")).join("");
- const visible = () => modal.open && !document.hidden;
- const error = value => { el("err").textContent = value; };
- const stamp = t => new Date(t).toLocaleString("vi-VN",{
-    timeZone:"Asia/Ho_Chi_Minh",hour:"2-digit",minute:"2-digit",day:"2-digit",month:"2-digit"
- });
- let ticket = "", firstKey = "", nonce = "", last = "", limit = 40;
- let version = 0, busy = false, timer, copyTimer;
+ const firebaseConfig = {
+  "apiKey": "AIzaSyBgle5VF11KZy7kRizrmVXpop08XIYLxS0",
+  "authDomain": "fihum-69ecf.firebaseapp.com",
+  "projectId": "fihum-69ecf",
+  "storageBucket": "fihum-69ecf.firebasestorage.app",
+  "messagingSenderId": "721386247428",
+  "appId": "1:721386247428:web:e2a3710389acd4c800ac51"
+};
 
- function privateAddress(key) {
-   return profile ? profile + "#thu/" + key : "fihum-" + key;
- }
- function readCode(raw) {
-   const text = raw.trim();
-   const code = text.replace(/^fihum-/i, "").toLowerCase();
-   if (valid(code)) return code;
+ // Chỉ nhập cấu hình ứng dụng Web do Firebase cấp ở trên.
+ const $ = id => document.getElementById(id);
+ const box = $('mail'), feed = $('history'), field = $('draft'), direct = $('direct');
+ const title = $('mailHeading'), originalTitle = title.innerHTML, save = $('copyTicket');
+ const pasted = $('restoreValue'), target = $('ticket');
+ const line = (tag,txt,cls='') => {
+   const n = document.createElement(tag); n.className=cls; n.textContent=txt; return n;
+ };
+ const btn = (txt,cls='') => {
+   const b=line('button',txt,cls); b.type='button'; return b;
+ };
+ const tools=line('div','','line mailTools'), login=btn('Đăng nhập bằng Google','cta');
+ const logout=btn('Đăng xuất'), back=btn('‹ Hộp thư'), remove=btn('Xoá cuộc trò chuyện','removeRoom');
+ const note=line('p','','mailNote'), rooms=line('div','','roomList'), state=line('p','','mailState');
+ tools.append(back,remove,logout);
+ $('resume').before(tools,note,login,rooms);
+ $('err').before(state);
+ state.setAttribute('role','status');
+ login.classList.add('googleLogin');
+ const show=(n,yes)=>{ n.hidden=!yes; };
+ const error = text => { $('err').textContent=text; };
+ const info = text => { state.textContent=text; state.hidden=!text; };
+ const stamp = t => t && t.toDate ? t.toDate().toLocaleString('vi-VN',{
+   timeZone:'Asia/Ho_Chi_Minh',hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit',year:'numeric'
+ }) : '';
+ const valid = key => /^[a-f0-9]{64}$/.test(key);
+ const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
+ const address = key => location.origin + location.pathname + '#thu/fb-' + key;
+ const oldText='Đây là link hộp thư cũ. Tin cũ chưa chuyển sang Firebase. Hãy gửi lời nhắn mới để tạo link mới.';
+ const reason = (err,admin=false) => ({
+   'auth/unauthorized-domain':'Tên miền chưa được thêm vào Authorized domains của Firebase.',
+   'auth/operation-not-allowed':admin?'Chưa bật Google trong Authentication.':'Chưa bật Anonymous trong Authentication.',
+   'auth/admin-restricted-operation':'Kiểm tra tuỳ chọn Anonymous trong Authentication.',
+   'auth/popup-closed-by-user':'Bạn đã đóng cửa sổ đăng nhập.',
+   'auth/popup-blocked':'Hãy cho phép cửa sổ bật lên và thử lại trong Safari hoặc Chrome.',
+   'auth/network-request-failed':'Chưa kết nối được với Firebase. Kiểm tra mạng và thử lại.',
+   'auth/invalid-api-key':'Kiểm tra lại firebaseConfig của ứng dụng Web.',
+   'permission-denied':admin?'Chưa có quyền quản lý. Kiểm tra Gmail đã chọn và Rules đã Publish.':'Không thể mở hoặc gửi tin. Kiểm tra link riêng hoặc liên hệ chủ trang.',
+   'unavailable':'Hộp thư chưa kết nối được. Kiểm tra Internet và thử lại.',
+   'resource-exhausted':'Hộp thư đã chạm giới hạn sử dụng. Vui lòng thử lại sau.',
+   'config':'Hộp thư đang chờ cấu hình Firebase.',
+   'local':'Mở trang trên GitHub Pages để dùng hộp thư.',
+   'missing':'Không tìm thấy cuộc trò chuyện. Hãy kiểm tra link hoặc mã riêng.',
+   'offline':'Đang ngoại tuyến. Hãy kết nối mạng rồi thử lại.',
+   'sdk':'Chưa tải được Firebase. Hãy kiểm tra kết nối rồi mở lại hộp thư.'
+ })[err && err.code] || 'Chưa thể kết nối hộp thư. Vui lòng thử lại.'+(err && err.code ? ' ('+err.code+')':'');
+ function parse(raw) {
+   const t=raw.trim();
+   if (/^fb-[a-f0-9]{64}$/.test(t)) return t.slice(3);
+   if (/^(?:fihum-)?[a-f0-9]{64}$/i.test(t)) return 'old';
    try {
-     const u = new URL(text);
-     if (u.protocol !== "https:" || u.username || u.password) return "";
-     // Có thể dán lại đường dẫn từ hộp thư cũ. Không mở trang ngoài.
-     if (u.origin === apiRoot && /^\/thu\/?$/.test(u.pathname)) {
-       const old = u.hash.slice(1);
-       return valid(old) ? old : "";
-     }
-     if (u.hostname.endsWith(".github.io") && /^#thu\/[a-f0-9]{64}$/.test(u.hash)) return u.hash.slice(5);
-   } catch (_) {}
-   return "";
+     const u=new URL(t);
+     if (u.origin===location.origin && /^#thu\/fb-[a-f0-9]{64}$/.test(u.hash)) return u.hash.slice(8);
+     if (/^#(?:thu\/)?[0-9a-f]{64}$/i.test(u.hash)) return 'old';
+   } catch {}
+   return '';
  }
- function clearRoute() {
-   if (!/^#thu(?:\/|$)/.test(location.hash)) return;
-   try { window.history.replaceState(null, "", location.pathname + location.search); } catch (_) {}
+ // Tải SDK khi mở hộp thư. Hai phiên đăng nhập tách biệt.
+ let modules, contexts={};
+ function start(admin) {
+   if (!firebaseConfig.apiKey || !firebaseConfig.authDomain || !firebaseConfig.projectId || !firebaseConfig.appId)
+     return Promise.reject({code:'config'});
+   if (!/^https?:$/.test(location.protocol)) return Promise.reject({code:'local'});
+   const name=admin?'fihum-owner':'fihum-guest';
+   if (!modules) modules=Promise.all([
+     import("https://www.gstatic.com/firebasejs/12.9.0/firebase-app.js"),
+     import("https://www.gstatic.com/firebasejs/12.9.0/firebase-auth.js"),
+     import("https://www.gstatic.com/firebasejs/12.9.0/firebase-firestore.js")
+   ]).catch(()=>{ modules=null; throw {code:'sdk'}; });
+   if (!contexts[name]) contexts[name]=modules.then(async ([app,a,f])=>{
+     const instance=app.getApps().find(it=>it.name===name) || app.initializeApp(firebaseConfig,name);
+     const auth=admin?a.initializeAuth(instance,{persistence:a.browserSessionPersistence,
+       popupRedirectResolver:a.browserPopupRedirectResolver}):a.getAuth(instance);
+     const db=f.getFirestore(instance);
+     await auth.authStateReady();
+     return {a,f,auth,db};
+   });
+   return contexts[name].catch(e=>{delete contexts[name];throw e;});
  }
- function schedule() {
-   clearTimeout(timer);
-   if (visible() && ticket && !busy) timer = setTimeout(() => load(), 5500);
+ let owner=false, ctx=null, key='', mode='new', stop=null, seq=0, locked=false;
+ let pageSize=40, copyTimer, first='', deleting=false;
+ const inRoom=()=>mode==='room', guest=()=>!owner;
+ function detach(){ if (stop) stop(); stop=null; }
+ function advance(){
+   ++seq; detach(); clearTimeout(copyTimer);
+   return seq;
  }
- async function api(endpoint, payload) {
-   const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), 16000);
-   try {
-     const res = await fetch(apiRoot + "/api/" + endpoint, {
-       method:"POST", credentials:"omit", redirect:"error", referrerPolicy:"no-referrer",
-       headers:{"Content-Type":"application/json","X-Fihum":"letters"},
-       cache:"no-store", signal:controller.signal, body:JSON.stringify(payload)
-     });
-     if (res.status === 404 || res.status === 410) throw new Error("missing");
-     if (res.status === 429) throw new Error("wait");
-     if (!res.ok || !(res.headers.get("content-type") || "").includes("application/json")) throw new Error("network");
-     const data = await res.json();
-     if (endpoint === "send" ? !data.letter : !Array.isArray(data.messages)) throw new Error("network");
-     return data;
-   } finally { clearTimeout(timeout); }
+ function clearHash(){
+   if (/^#(?:thu(?:\/|$)|hop-thu$)/.test(location.hash))
+     try { window.history.replaceState(null,'',location.pathname+location.search); } catch {}
  }
- function problem(e) {
-   if (e.message === "missing") return "Không tìm thấy cuộc trò chuyện. Kiểm tra lại link hoặc mã riêng nhé.";
-   if (e.message === "wait") return "Đợi một chút rồi thử lại nhé.";
-   return "Chưa kết nối được với hộp thư của fihum. Thử lại sau nhé.";
+ function count(){ $('counter').textContent=field.value.length.toLocaleString('vi-VN')+' / 1.500'; }
+ function update(){
+   const active=inRoom(), writing=active || mode==='new';
+   if(owner) title.textContent=active?'Trò chuyện riêng':'Hộp thư của Fihum';
+   else if(title.innerHTML!==originalTitle) title.innerHTML=originalTitle;
+   show(tools,owner && !!ctx?.auth.currentUser);
+   show(back,owner && (active || mode==='missing' || mode==='deleting'));
+   show(remove,owner && active); show(logout,owner && !!ctx?.auth.currentUser);
+   show(login,mode==='login'); show(note,mode==='login' || mode==='list');
+   note.textContent=mode==='login'?'Dùng tài khoản Google của chủ hộp thư.':'Tin nhắn ẩn danh · Mới nhất ở trên';
+   show(rooms,mode==='list');
+   show($('resume'),guest() && !active);
+   show($('privateLink'),guest() && active);
+   show($('sendForm'),writing);
+   show($('fresh'),guest() && active);
+   show($('counter'),!active); show($('hint'),!active);
+   show(feed,active); field.rows=active?2:4;
+   field.placeholder=active?(owner?'Viết câu trả lời…':'Viết tin nhắn…'):'Viết lời nhắn đầu tiên…';
+   field.readOnly=locked;field.hidden=false;$('submit').hidden=false;$('fresh').textContent='Cuộc trò chuyện mới';
+   for(const el of [back,remove,logout,login,$('restore'),$('fresh'),$('submit')]) el.disabled=locked;
+   $('submit').textContent=locked?'Đang gửi…':active?(owner?'Trả lời':'Gửi'):'Gửi ẩn danh';
+   $('privateHeading').textContent='Link trò chuyện riêng';
+   $('keep').textContent='Lưu link để nhắn tiếp. Ai có link cũng có thể đọc và gửi tin trong cuộc trò chuyện này.';
+   target.value=guest() && active?address(key):'';
+   target.setAttribute('aria-label','Link trò chuyện riêng');
+   save.textContent='Sao chép link';
+   count();
  }
- function layout() {
-   const active = !!ticket;
-   el("privateLink").hidden = el("fresh").hidden = feed.hidden = !active;
-   el("hint").hidden = el("counter").hidden = el("resume").hidden = active;
-   el("sendForm").hidden = false;
-   field.rows = active ? 2 : 4;
-   field.placeholder = active ? "Viết tin nhắn…" : "Viết lời nhắn đầu tiên…";
-   field.readOnly = busy;
-   el("submit").disabled = el("fresh").disabled = el("restore").disabled = busy;
-   el("submit").textContent = busy ? "Đang gửi…" : active ? "Gửi" : "Gửi ẩn danh";
-   el("privateHeading").textContent = profile ? "Link trò chuyện riêng" : "Mã trò chuyện riêng";
-   el("keep").textContent = profile
-     ? "Lưu link để nhắn tiếp. Ai có link cũng có thể đọc và gửi tin trong cuộc trò chuyện này."
-     : "Giữ mã và dán vào mục Mở lại cuộc trò chuyện để nhắn tiếp. Ai có mã cũng có thể đọc và gửi tin.";
-   output.value = active ? privateAddress(ticket) : "";
-   output.setAttribute("aria-label", profile ? "Link trò chuyện riêng" : "Mã trò chuyện riêng");
-   save.textContent = originalCopy;
+ function reset(admin,next,k=''){
+   advance(); owner=admin; ctx=null; key=k; mode=next; first='';
+   pageSize=40; locked=false;
+   rooms.replaceChildren(); feed.replaceChildren(); target.hidden=true;
+   field.value=pasted.value=''; $('resume').open=false;
+   error('');info('');update();
  }
- function switchTo(key) {
-   clearTimeout(timer); clearTimeout(copyTimer); version++;
-   ticket = key; last = firstKey = nonce = ""; limit = 40;
-   output.hidden = true; field.value = pasted.value = "";
-   el("resume").open = false;
-   el("counter").textContent = "0 / 1.500";
-   feed.replaceChildren(); error(""); layout();
- }
- function node(tag,text,cls) {
-   const n = document.createElement(tag);
-   n.textContent = text;
-   if (cls) n.className = cls;
-   return n;
- }
- function draw(data, older = false) {
-   const signature = JSON.stringify(data.messages);
-   if (last === signature) return;
-   const bottom = !last || feed.scrollHeight - feed.scrollTop - feed.clientHeight < 44;
-   const height = feed.scrollHeight, top = feed.scrollTop;
-   last = signature;
-   feed.replaceChildren();
-   if (data.earlier && limit < 500) {
-     const more = node("button","Xem tin cũ hơn");
-     more.onclick = () => { limit = Math.min(500,limit+40); load(true); };
-     feed.append(more);
+ function open(){
+   if(!box.open){
+     if(typeof box.showModal==='function') box.showModal();
+     else { box.setAttribute('open',''); box.classList.add('inlineDialog'); }
    }
-   for (const m of data.messages) {
-     const mine = m.sender === "guest";
-     const bubble = node("div","","msg" + (mine ? " mine" : ""));
-     bubble.append(node("small",(mine ? "Bạn" : "fihum") + " · " + stamp(m.sent)),node("p",m.text));
+ }
+ function fail(e){
+   error(reason(e,owner)); info('');
+ }
+ async function showLogin(){
+   reset(true,'wait'); open(); info('Đang kết nối…'); const id=seq;
+   try{
+     const userCtx=await start(true);
+     if(id!==seq)return;
+     ctx=userCtx; info('');
+     if(ctx.auth.currentUser) list();
+     else {mode='login';update();}
+   }catch(e){if(id===seq)fail(e);}
+ }
+ login.onclick=async()=>{
+   if(!ctx||locked) return;
+   const id=seq; locked=true;update();error('');
+   try{
+     const google=new ctx.a.GoogleAuthProvider();
+     google.setCustomParameters({prompt:'select_account'});
+     await ctx.a.signInWithPopup(ctx.auth,google);
+     if(id===seq){locked=false;list();}
+   }catch(e){if(id===seq){locked=false;update();fail(e);}}
+ };
+ logout.onclick=async()=>{
+   if(locked||!ctx)return;
+   const old=ctx; advance();locked=true;rooms.replaceChildren();feed.replaceChildren();
+   mode='wait';field.value='';update();error('');info('Đang đăng xuất…');
+   const id=seq;
+   try{await old.a.signOut(old.auth);if(id===seq)showLogin();}
+   catch(e){if(id===seq){locked=false;update();fail(e);}}
+ };
+ function list(){
+   const c=ctx; if(!c)return showLogin(); reset(true,'list'); ctx=c; update(); watchList();
+ }
+ function drawList(snapshot){
+   const oldY=rooms.scrollTop;
+   rooms.replaceChildren();
+   if(snapshot.empty)rooms.append(line('p','Chưa có lời nhắn nào.','emptyInbox'));
+   for(const row of snapshot.docs){
+     const h=row.data();
+     const b=btn('','roomRow');
+     b.append(line('small',(h.closing?'Đang xoá':h.by==='guest'?'Khách nhắn':'Đã trả lời')+' · '+stamp(h.updated)),
+       line('span',h.closing?'Tiếp tục xoá cuộc trò chuyện':h.preview));
+     b.onclick=()=>{
+       if(locked)return;
+       if(h.closing) purge(row.id,true);
+       else showRoom(true,row.id);
+     };
+     rooms.append(b);
+   }
+   if(snapshot.size===pageSize){
+     const more=btn('Xem thêm','older');
+     more.onclick=()=>{if(locked)return;pageSize+=40;watchList();};rooms.append(more);
+   }
+   rooms.scrollTop=oldY;
+ }
+ function watchList(){
+   const id=advance(),{f,db}=ctx;
+   error(''); info('Đang tải hộp thư…');
+   stop=f.onSnapshot(f.query(f.collection(db,'fihumRooms'),f.orderBy('updated','desc'),f.limit(pageSize)),
+   {includeMetadataChanges:true},snap=>{
+     if(id!==seq || snap.metadata.fromCache || snap.metadata.hasPendingWrites)return;
+     info('');drawList(snap);
+   },e=>{ if(id!==seq)return; rooms.replaceChildren();fail(e); });
+ }
+ function render(snap,older){
+   const h=feed.scrollHeight, y=feed.scrollTop;
+   const bottom=!feed.childElementCount || h-y-feed.clientHeight<56;
+   feed.replaceChildren();
+   if(snap.size===pageSize){
+     const more=btn('Xem tin cũ hơn','older');
+     more.onclick=()=>{if(locked)return;pageSize+=40;watchMessages(true);};feed.append(more);
+   }
+   for (const item of snap.docs.slice().reverse()){
+     const m=item.data(), mine=m.by===(owner?'owner':'guest');
+     const bubble=line('div','','msg'+(mine?' mine':''));
+     bubble.append(line('small',(mine?'Bạn':owner?'Người gửi':'fihum')+' · '+stamp(m.sent)),line('p',m.text));
      feed.append(bubble);
    }
-   feed.scrollTop = older ? top + feed.scrollHeight - height : bottom ? feed.scrollHeight : top;
+   feed.scrollTop=older?y+feed.scrollHeight-h:bottom?feed.scrollHeight:y;
  }
- async function load(older = false) {
-   clearTimeout(timer);
-   if (!visible() || !ticket || busy) return;
-   const id = ++version;
-   try {
-     const data = await api("conversation",{key:ticket,limit});
-     if (id !== version) return;
-     if (!field.value) error("");
-     draw(data,older);
-   } catch (e) { if (version === id) error(problem(e)); }
-   finally { if (id === version) schedule(); }
+ function watchMessages(older=false){
+   const id=advance(),{f,db}=ctx;
+   stop=f.onSnapshot(f.query(f.collection(db,'fihumRooms',key,'messages'),f.orderBy('sent','desc'),f.limit(pageSize)),
+   {includeMetadataChanges:true},snap=>{
+     if(id!==seq || snap.metadata.fromCache || snap.metadata.hasPendingWrites)return;
+     if(snap.empty && !locked){ showMissing({code:'missing'});return; }
+     info(''); render(snap,older); older=false;
+   },e=>{if(id===seq)showMissing(e);});
  }
- field.oninput = () => {
-   nonce = "";
-   el("counter").textContent = field.value.length.toLocaleString("vi-VN") + " / 1.500";
- };
- field.onkeydown = e => {
-   if (e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(pointer:fine)").matches) {
-     e.preventDefault(); el("sendForm").requestSubmit();
-   }
- };
- el("sendForm").onsubmit = async e => {
+ function showMissing(e){
+   advance(); mode='missing'; feed.replaceChildren();key='';locked=false;update();fail(e);
+   if(!owner){$('resume').open=true;show($('sendForm'),true);show($('fresh'),true);$('submit').hidden=true;field.hidden=true;$('hint').hidden=true;$('counter').hidden=true;$('fresh').textContent='Gửi lời nhắn mới';}
+ }
+ async function getContext(admin){
+   const c=await start(admin);
+   if(!admin && !c.auth.currentUser)await c.a.signInAnonymously(c.auth);
+   return c;
+ }
+ async function showRoom(admin,ticket,draft=''){
+   reset(admin,'wait',ticket);open(); info('Đang mở cuộc trò chuyện…');
+   const id=seq;
+   try{
+     const c=await getContext(admin); if(id!==seq)return;
+     ctx=c;
+     const row=await c.f.getDocFromServer(c.f.doc(c.db,'fihumRooms',ticket));
+     if(id!==seq)return;
+     if(!row.exists()||row.data().closing)throw {code:'missing'};
+     mode='room';field.value=draft; update(); info(''); watchMessages();
+   }catch(e){if(id===seq)showMissing(e);}
+ }
+ async function write(c,k,body,by,initial){
+   const {f,db}=c, parent=f.doc(db,'fihumRooms',k);
+   const ref=f.doc(f.collection(parent,'messages'));
+   const batch=f.writeBatch(db);
+   const head={lastId:ref.id,by,updated:f.serverTimestamp(),preview:body,closing:false};
+   // Dùng update để không tạo lại phòng đã bị xoá trên máy khác.
+   if(initial)batch.set(parent,head); else batch.update(parent,head);
+   batch.set(ref,{by,text:body,sent:f.serverTimestamp()});
+   await batch.commit();
+ }
+ $('sendForm').onsubmit=async e=>{
    e.preventDefault();
-   if (busy) return;
-   const body = field.value.trim();
-   if (!body) { error("Hãy viết vài dòng trước khi gửi."); return; }
-   clearTimeout(timer); version++; busy = true; error(""); layout();
-   try {
-     let data;
-     if (!ticket) {
-       if (!firstKey) firstKey = randomId(32);
-       const {letter} = await api("send",{key:firstKey,body});
-       ticket = firstKey; firstKey = "";
-       pasted.value = ""; el("resume").open = false;
-       data = {messages:[{sender:"guest",text:letter.body,sent:letter.sent}]};
-     } else {
-       if (!nonce) nonce = randomId(16);
-       data = await api("conversation",{key:ticket,body,nonce,limit});
+   if(locked || (!inRoom() && mode!=='new'))return;
+   const body=field.value.trim();
+   if(!body || body.length>1500){error('Viết từ 1 đến 1.500 ký tự nhé.');return;}
+   if(!navigator.onLine){fail({code:'offline'});return;}
+   const initial=mode==='new', id=seq, admin=owner;
+   locked=true;error('');update();
+   try{
+     const c=await getContext(admin);
+     if(id!==seq)return;
+     if(initial && !first)first=newKey();
+     const k=initial?first:key;
+     await write(c,k,body,admin?'owner':'guest',initial);
+     if(id!==seq)return;
+     locked=false;ctx=c;key=k;first='';field.value='';mode='room';
+     $('resume').open=false;pasted.value='';update();
+     if((initial || !stop) && box.open)watchMessages();
+     if(!box.open){advance(); if(owner)reset(false,'new');}
+     feed.scrollTop=feed.scrollHeight;
+   }catch(e){if(id===seq){locked=false;update();fail(e);if(!box.open && owner)reset(false,'new');}}
+ };
+ async function purge(k,resume=false){
+   if(!owner || !ctx || locked || !valid(k))return;
+   if(!confirm(resume?'Tiếp tục xoá toàn bộ tin nhắn trong cuộc trò chuyện này?':
+     'Xoá vĩnh viễn cuộc trò chuyện này và mọi tin nhắn? Không thể khôi phục.'))return;
+   if(!navigator.onLine){fail({code:'offline'});return;}
+   const c=ctx, {f,db}=c, id=advance();
+   deleting=locked=true;mode='deleting';rooms.replaceChildren();feed.replaceChildren();
+   update();error('');info('Đang xoá tin nhắn…');
+   try{
+     const parent=f.doc(db,'fihumRooms',k);
+     if(!resume) await f.updateDoc(parent,{closing:true});
+     for(;;){
+       const page=await f.getDocsFromServer(f.query(f.collection(parent,'messages'),f.limit(100)));
+       if(page.empty)break;
+       const batch=f.writeBatch(db);
+       page.docs.forEach(row=>batch.delete(row.ref));
+       await batch.commit();
      }
-     field.value = ""; field.oninput();
-     layout(); draw(data); feed.scrollTop = feed.scrollHeight;
-   } catch (e) { error(problem(e)); }
-   finally {
-     busy = false; layout(); schedule();
-     if (visible() && matchMedia("(pointer:fine)").matches) field.focus({preventScroll:true});
+     await f.deleteDoc(parent);
+     if(id===seq) list();
+   }catch(e){ if(id===seq){locked=false;update();info('');error('Xoá chưa xong. Về Hộp thư rồi mở lại dòng này để tiếp tục. '+reason(e,true));} }
+   finally{deleting=false;}
+ }
+ remove.onclick=()=>purge(key);
+ back.onclick=()=>{if(!locked && (!field.value || confirm('Bỏ câu trả lời đang viết?')))list();};
+ field.oninput=count;
+ field.onkeydown=e=>{
+   if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(pointer:fine)').matches){
+     e.preventDefault();$('sendForm').requestSubmit();
    }
  };
- save.onclick = async () => {
-   if (!ticket) return;
-   const address = privateAddress(ticket);
-   clearTimeout(copyTimer);
-   try {
-     await navigator.clipboard.writeText(address);
-     if (output.value !== address) return;
-     output.hidden = true;
-     save.textContent = "Đã sao chép";
-     copyTimer = setTimeout(() => { save.textContent = originalCopy; },2000);
-   } catch (_) {
-     if (output.value !== address) return;
-     output.hidden = false; output.focus(); output.select();
-   }
+ save.onclick=async ()=>{
+   if(owner || !key || !inRoom())return;
+   const value=address(key); const id=seq;
+   try{
+     await navigator.clipboard.writeText(value); if(seq!==id)return;
+     target.hidden=true;save.textContent='Đã sao chép';
+     clearTimeout(copyTimer); copyTimer=setTimeout(()=>save.textContent='Sao chép link',2000);
+   }catch{if(seq===id){target.hidden=false;target.focus();target.select();}}
  };
- output.onclick = () => output.select();
- el("fresh").onclick = () => {
-   if (busy || !confirm("Bạn đã lưu " + label + " riêng để nhắn tiếp chưa?")) return;
-   clearRoute(); switchTo(""); field.focus();
+ target.onclick=()=>target.select();
+ $('fresh').onclick=()=>{
+   if(locked || (mode!=='missing' && !confirm('Bạn đã lưu link riêng để nhắn tiếp chưa?')))return;
+   clearHash();reset(false,'new');field.focus();
  };
- el("restoreForm").onsubmit = e => {
-   e.preventDefault();
-   if (busy) return;
-   const key = readCode(pasted.value);
-   if (!key) { error("Link hoặc mã chưa đúng. Hãy dán đầy đủ nội dung đã lưu."); pasted.focus(); return; }
-   if (field.value && !confirm("Bỏ lời nhắn đang soạn để mở cuộc trò chuyện đã lưu?")) return;
-   switchTo(key); load();
+ $('restoreForm').onsubmit=e=>{
+   e.preventDefault();if(locked)return;
+   const k=parse(pasted.value);
+   if(!k||k==='old'){error(k==='old'?oldText:'Hãy dán đầy đủ link hoặc mã riêng.');return;}
+   if(field.value && !confirm('Bỏ lời nhắn đang viết để mở cuộc trò chuyện khác?'))return;
+   clearHash();showRoom(false,k);
  };
- function openMail() {
-   if (!modal.open) {
-     if (typeof modal.showModal === "function") modal.showModal();
-     else { modal.setAttribute("open",""); modal.classList.add("inlineDialog"); }
-   }
-   if (ticket) load(); else field.focus();
+ function guestOpen(){
+   if(locked){open();return;}
+   if(!owner&&key&&inRoom())return showRoom(false,key,field.value);
+   if(owner || mode!=='new')reset(false,'new');
+   open();update();
+   if(!firebaseConfig.apiKey)error(reason({code:'config'}));
+   else if(location.protocol==='file:')error(reason({code:'local'}));
+   else field.focus();
  }
- function onClose() {
-   clearTimeout(timer);
-   clearRoute();
-   if (!busy) version++;
-   output.hidden = true; pasted.value = ""; el("resume").open = false;
+ function route(){
+   const h=location.hash;
+   if(locked)return;
+   if(h==='#hop-thu'){showLogin();return;}
+   if(h==='#thu'){guestOpen();return;}
+   if(!h.startsWith('#thu/'))return;
+   const k=parse(location.href);
+   if(k && k!=='old')showRoom(false,k);
+   else{reset(false,'new');open();error(k==='old'?oldText:'Link chưa đúng. Hãy kiểm tra lại mã riêng.');}
  }
- function closeMail() {
-   if (typeof modal.close === "function") modal.close();
-   else { modal.removeAttribute("open"); onClose(); }
+ function close(){
+   clearHash();
+   if(!locked || (!inRoom() && mode!=='new'))advance();
+   else if(inRoom())detach();
+   if(mode==='login' || mode==='wait')locked=false;
+   target.hidden=true; pasted.value='';$('resume').open=false;
+   if(owner && !locked)reset(false,'new');
  }
- function route() {
-   const hash = location.hash;
-   if (!/^#thu(?:\/|$)/.test(hash) || busy) return;
-   if (hash === "#thu") { openMail(); return; }
-   const key = hash.slice(5);
-   if (!valid(key)) {
-     clearRoute(); openMail(); error("Link chưa đúng. Kiểm tra lại đường dẫn đã lưu nhé."); return;
-   }
-   if (key !== ticket) {
-     if ((ticket || field.value) && !confirm("Mở cuộc trò chuyện từ link vừa chọn?")) { clearRoute(); return; }
-     switchTo(key);
-   }
-   openMail();
- }
- action.setAttribute("aria-haspopup","dialog");
- action.setAttribute("aria-controls","mail");
- action.onclick = e => { e.preventDefault(); openMail(); };
- el("closeMail").onclick = closeMail;
- modal.addEventListener("close",onClose);
- document.addEventListener("visibilitychange",() => { if (visible()) load(); else clearTimeout(timer); });
- window.addEventListener("pageshow",e => { if (e.persisted && visible()) load(); });
- window.addEventListener("hashchange",route);
- document.body.classList.add("chatReady");
- layout(); route();
+ $('closeMail').onclick=()=>{
+   if(deleting)return;
+   if(typeof box.close==='function')box.close();
+   else {box.removeAttribute('open');close();}
+ };
+ box.addEventListener('cancel',e=>{if(deleting)e.preventDefault();});
+ box.addEventListener('close',close);
+ direct.setAttribute('aria-haspopup','dialog');direct.setAttribute('aria-controls','mail');
+ direct.onclick=e=>{e.preventDefault();guestOpen();};
+ window.addEventListener('hashchange',route);
+ window.addEventListener('offline',()=>{if(box.open)info('Đang ngoại tuyến.');});
+ window.addEventListener('online',()=>{if(box.open)info('');});
+ document.body.classList.add('chatReady');
+ update();route();
 })();
 </script>
+<style>
+#anon .mailTools{margin:0 0 12px;justify-content:flex-end}
+#anon .mailTools button{padding:7px 0;min-height:36px}
+#anon .mailTools .removeRoom{color:#ffb8c7;margin-inline:auto}
+#anon .mailNote{margin-bottom:12px}
+#anon .mailState:not([hidden]){margin-top:12px;overflow-wrap:anywhere}
+#anon button.googleLogin{width:100%;min-height:46px;gap:10px;margin:6px 0 2px}
+#anon .roomList{max-height:min(56dvh,510px);overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+#anon button.roomRow{display:flex;align-items:stretch;text-align:left;flex-direction:column;width:100%;padding:12px 14px;gap:4px;border:1px solid #92cdff30;border-radius:14px;background:#99cfff0b;color:#ecf7ff;margin-bottom:8px}
+#anon button.roomRow:is(:hover,:focus-visible){border-color:#83caef82;background:#99cfff1c}
+#anon .roomRow small{color:#a3d8f8;font-weight:500;font-size:.78rem}
+#anon .roomRow span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#anon button.older{display:flex;min-height:34px;margin:4px auto 8px;padding:4px 14px;border-radius:16px;background:#7aceff13}
+#anon .emptyInbox{padding:24px 10px;text-align:center;border:1px dashed #92cdff45;border-radius:14px}
+#anon #err{overflow-wrap:anywhere}
+@media(max-width:410px){#anon .mailTools{gap:6px}#anon .mailTools button{font-size:.79rem}}
+</style>
 <script>
 
 const more=$("more");
