@@ -1059,7 +1059,7 @@ function startMusic() {
     if (audio.paused || audio.ended) startMusic();
     else audio.pause();
   };
-  try { audio.volume = .22; } catch (e) {}
+  try { audio.volume = .27; } catch (e) {}
   sourceChanged();
   state();
   document.body.classList.add('playerReady');
